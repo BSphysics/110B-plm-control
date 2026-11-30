@@ -48,7 +48,7 @@ from savePhaseFile import save_phase_file
 from applyDarkTheme import apply_dark_theme
 from applyDarkPlotTheme import apply_dark_plot_theme
 
-from polMeasure import pol_measure
+from polMeasure import pol_measure, stokes_measure, park_on_channel
 from loadMultibeamData import load_multibeam_data
 from multiBeamSequence import multi_beam_seq
 from polAnalyse49Beams import pol_analyse_49_beams
@@ -768,10 +768,18 @@ class InteractiveGUI(QWidget):
 
         
     def beam_A_SP_scan(self):
+        try:
+            park_on_channel("A")
+        except Exception as e:
+            print(f"Could not set analyser for Beam A: {e}")
         self.beam_A_SP_scan_enabled = True
         self.update_value()
 
     def beam_B_SP_scan(self):
+        try:
+            park_on_channel("B")
+        except Exception as e:
+            print(f"Could not set analyser for Beam B: {e}")
         self.beam_B_SP_scan_enabled = True
         self.update_value()
 
@@ -1960,6 +1968,8 @@ class InteractiveGUI(QWidget):
                 try:
                     if grab_result.PixelType == pylon.PixelType_Mono8:
                         img = grab_result.Array
+                        peak = int(img.max())
+
                     else:
                         print(f"Unsupported pixel format: {grab_result.PixelType}")
                         grab_result.Release()
@@ -1980,7 +1990,10 @@ class InteractiveGUI(QWidget):
                     img = img[self.centroid_y - zoomed_image_half_size : self.centroid_y + zoomed_image_half_size ,self.centroid_x - zoomed_image_half_size : self.centroid_x + zoomed_image_half_size]  
                     self.ax2.clear()
                     self.ax2.imshow(img, cmap='gray')  
-                    self.ax2.axis('off') 
+                    self.ax2.axis('off')
+                    self.ax2.set_title(f"peak {peak} DN", fontsize=11, fontweight='bold',
+                    color='red' if peak >= 250 else ('orange' if peak >= 220 else 'white'))
+
                     self.ax3.set_visible(True)    
                     self.ax3.set_axis_on()               
                    
@@ -2028,7 +2041,10 @@ class InteractiveGUI(QWidget):
                 else:
                     self.ax2.clear()
                     self.ax2.imshow(img, cmap='gray')  
-                    self.ax2.axis('off')  
+                    self.ax2.axis('off')
+                    self.ax2.set_title(f"peak {peak} DN", fontsize=11, fontweight='bold',
+                    color='red' if peak >= 250 else ('orange' if peak >= 220 else 'white'))
+                     
                     height, width = img.shape
                     border = patches.Rectangle((-0.5,-0.5), width+1, height+1, linewidth=4, edgecolor = 'magenta', facecolor = 'none')
                     self.ax2.add_patch(border)

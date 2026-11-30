@@ -1,0 +1,31 @@
+Predicted chromatic floor (6.6 nm FWHM): 6.88 %  [dnu_AB = [ 0.0697 -0.002 ] cyc/px, rms hologram extent along dnu = 342 px]
+Auto-exposure
+  exposure 400 us -> peak 32.4
+  exposure 2083 us -> peak 151.6
+Coarse alignment (centroid Newton)
+  centroid A [287.79 238.24], B [287.66 237.99]; Jacobian (px per cycle/px):
+[[ 4624.4   307.5]
+ [  454.4 -4589.4]]
+  Newton 0: |A-B| = 0.125 px
+  ROI: 435 px
+  P_B/P_A = 0.535 -> amplitude ratio rho = 1.3671
+Start of fine search: null = 3.05 %
+Budget before fine search: null 3.04 %  ->  amplitude 0.75 + wavefront 0.59 + decoherence 1.71 %  (4-step drift indicator 0.50 %: if comparable to the null, drift during the measurement is limiting)
+  camera-plane relative phase fit (rad, px units): tilt_x +0.0601, tilt_y -0.0157, defocus -0.000562, astig0 -0.00242, astig45 -0.00222
+Pass 1
+  dnu_x      eps[-2h..2h] =  6.60  4.11  3.53  3.11  4.01 %  -> move +0.63 h (parabola), value +0.0001015
+  dnu_y      eps[-2h..2h] =  8.68  4.71  2.98  3.63  6.75 %  -> move +0.22 h (parabola), value -1.11e-05
+  z_defocus  eps[-2h..2h] =  7.32  3.95  2.59  4.24  7.69 %  -> move -0.05 h (parabola), value -0.01142
+  z_astig0   eps[-2h..2h] =  3.98  3.68  2.99  3.10  4.06 %  -> move +0.12 h (parabola), value +0.02909
+  z_astig45  eps[-2h..2h] =  4.55  3.46  3.31  4.04  5.11 %  -> move -0.24 h (parabola), value -0.06072
+  ! saturation (peak 255/255) - reducing exposure
+  z_coma_x   eps[-2h..2h] =  6.93  4.47  3.13  4.87  5.59 %  -> move +0.13 h (parabola), value +0.02623
+  z_coma_y   eps[-2h..2h] =  4.25  3.04  3.41  3.99  4.18 %  -> move -0.26 h (parabola), value -0.05295
+  P_B/P_A = 1.341 -> amplitude ratio rho = 1.1804
+  end of pass: null ~ 3.41 %
+Final measurement
+Budget at optimum: null 2.66 %  ->  amplitude 0.53 + wavefront 0.23 + decoherence 1.91 %  (4-step drift indicator 1.01 %: if comparable to the null, drift during the measurement is limiting)
+  camera-plane relative phase fit (rad, px units): tilt_x +0.0292, tilt_y -0.00978, defocus -0.000276, astig0 -0.00151, astig45 -0.00279
+  null (4-step fit) = 2.66 %, null (HDR x10.0) = 4.52 %, dark-noise floor = 0.006 %
+Verification with GUI-formula hologram: null = 2.76 %
+New B periods: x 45.2074, y 11.3483; amplitudes A 0.847 B 1.000; null phase (Beam A global phase) 67.55 %

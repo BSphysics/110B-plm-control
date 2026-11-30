@@ -157,6 +157,31 @@ def _park(pol, qwp, cal):
     return P
 
 
+def park_on_channel(channel, cal_path=CAL_FILE):
+    """Set the analyser to pass ALL of channel A or B: polariser parallel to that
+    channel's azimuth, QWP parallel to the polariser (transparent).  No homing.
+    Uses psiQ_A / psiQ_B from analyser_cal.json (referenced to the QWP stage, so it
+    stays valid if the polariser has homed to its other zero since - but re-run the
+    QWP calibration if anything in the beam path has changed).
+    Returns the polariser and QWP stage angles actually reached."""
+    cal = load_cal(cal_path)
+    key = f"psiQ_{channel.upper()}_deg"
+    if key not in cal:
+        raise RuntimeError(f"{cal_path} has no {key} - run the channel-{channel.upper()} "
+                           f"QWP calibration first")
+    P = (cal[key] - cal["theta0_deg"]) % 180
+    pol, qwp = _open_mounts()
+    try:
+        Pr = pol.move_abs(P)
+        Qr = qwp.move_abs(P + cal["theta0_deg"])
+    finally:
+        pol.release()
+        qwp.release()
+    print(f"Analyser set to pass channel {channel.upper()}: polariser {Pr:.2f} deg, "
+          f"QWP {Qr:.2f} deg")
+    return Pr, Qr
+
+
 # ===================================================== rotating linear analyser
 def pol_measure(camera, global_amplitudes, beamName, exposure_time, *, beamAPhaseShift=None,
                 multiBeamFilePath=None, poincareBeamFilePath=None, beam_phases=None,
@@ -323,6 +348,11 @@ def stokes_measure(camera, global_amplitudes, beamName, exposure_time, *, beamAP
     if roi_radius is None:
         roi_radius = float(r[(ref > 0.05 * ref[cy, cx]) & (r < 60)].max()) + 3
     roi = r <= roi_radius
+    # local background (ring just outside the ROI): the image-border median
+    # over-subtracts slightly, which biases DOP upwards on dim spots
+    ring = (r > roi_radius + 3) & (r <= roi_radius + 13)
+    bg_ring = np.array([np.median(f[ring]) for f in stack])
+    sub = stack - bg_ring[:, None, None]
     I = sub[:, roi].sum(axis=1)
 
     # 1. brightest spot, theta0 free: detects (and corrects) a switch of the polariser's zero

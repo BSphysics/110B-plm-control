@@ -1,0 +1,31 @@
+{
+  "azimuth_rel_A_deg": -0.1529412229028253,
+  "azimuth_err_deg": 0.8189546981332324,
+  "chi_deg": -1.1413703520961669,
+  "chi_err_deg": 0.1403915133614008,
+  "ellipticity": -0.019923306107678725,
+  "dop": 0.9999999999999999,
+  "dop_err": 0.009015898320965294,
+  "theta0_fit_deg": 49.75850639820166,
+  "theta0_change_deg": 0.49792495786408353,
+  "rms_resid_frac": 0.021578656041369628,
+  "roi_centre_xy": [
+    288,
+    238
+  ],
+  "roi_radius_px": 10.280109889280517,
+  "n_settings": 48,
+  "saturated_frames": 0,
+  "bin_px": 2,
+  "fast_axis_offset_deg": 0.0,
+  "date": "2026-11-30T12:07:18",
+  "beam_name": "Stokes",
+  "global_amplitudes": [
+    1.0,
+    0.0
+  ],
+  "beam_phases": [
+    14.74,
+    0.0
+  ]
+}

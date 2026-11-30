@@ -1,0 +1,4 @@
+Channels: A at 0, B at 89.84 deg (rel. A).  Target linear azimuth 44.92 deg rel. A.  Analyser: polariser crossed, QWP parallel (transparent).
+Analyser at P = 44.19, Q = 93.46 deg (stage read-back)
+RESULT at 44.92 deg: eps = 4.424 % (+/- 0.003) of the power is not in the target linear state -> |dpsi|, |chi| <= 12.05 deg, DOP >= 0.9115
+  predicted chromatic floor at 45 deg: 6.861 %
