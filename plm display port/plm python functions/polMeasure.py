@@ -158,18 +158,22 @@ def _park(pol, qwp, cal):
 
 
 def park_on_channel(channel, cal_path=CAL_FILE):
-    """Set the analyser to pass ALL of channel A or B: polariser parallel to that
+    """channel "A"/"B": pass ALL of that channel; "D": the A/B bisector (both pass).
+    Set the analyser to pass ALL of channel A or B: polariser parallel to that
     channel's azimuth, QWP parallel to the polariser (transparent).  No homing.
     Uses psiQ_A / psiQ_B from analyser_cal.json (referenced to the QWP stage, so it
     stays valid if the polariser has homed to its other zero since - but re-run the
     QWP calibration if anything in the beam path has changed).
     Returns the polariser and QWP stage angles actually reached."""
     cal = load_cal(cal_path)
-    key = f"psiQ_{channel.upper()}_deg"
-    if key not in cal:
-        raise RuntimeError(f"{cal_path} has no {key} - run the channel-{channel.upper()} "
-                           f"QWP calibration first")
-    P = (cal[key] - cal["theta0_deg"]) % 180
+    if channel.upper() == "D":                    # bisector: both channels pass equally
+        P = bisector_angle(cal)
+    else:
+        key = f"psiQ_{channel.upper()}_deg"
+        if key not in cal:
+            raise RuntimeError(f"{cal_path} has no {key} - run the channel-{channel.upper()} "
+                               f"QWP calibration first")
+        P = (cal[key] - cal["theta0_deg"]) % 180
     pol, qwp = _open_mounts()
     try:
         Pr = pol.move_abs(P)

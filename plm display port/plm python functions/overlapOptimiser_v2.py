@@ -189,6 +189,9 @@ class HologramBuilder:
         self.phaseA = (self.tiltA - self.corrA + self.hgA_phase
                        + uv[18] / 100 * 2 * np.pi)
         self.phaseB_base = self.tiltB - self.corrB + uv[19] / 100 * 2 * np.pi
+        # reference spots (referenceSpots.py), included whenever they are enabled in the GUI
+        rc = getattr(gui, "ref_cfg", None)
+        self.ref_cfg = rc if (rc and rc.get("enabled")) else None
 
     def _hgB(self, cx=0.0, cy=0.0, waist=0.0):
         key = (round(cx, 3), round(cy, 3), round(waist, 5))
@@ -226,7 +229,11 @@ class HologramBuilder:
             EB = EB * dumpramp
         elif kind == "B":
             EA = EA * dumpramp
-        psi = amp_mod_phase(EA + EB)
+        E = EA + EB
+        if self.ref_cfg is not None:            # refs follow their (possibly dumped) parents
+            from referenceSpots import reference_field
+            E = E + reference_field(EA, EB, self.ref_cfg)
+        psi = amp_mod_phase(E)
         return ((psi + np.pi) / (2 * np.pi)).astype(np.float32)
 
     def predicted_chromatic_floor(self, bandwidth_nm, wavelength_nm):

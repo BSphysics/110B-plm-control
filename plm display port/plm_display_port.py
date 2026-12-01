@@ -61,9 +61,13 @@ from bigSpotPolAnalyser import big_spot_pol_analyser
 from hardwareTriggerROIOffset import hardware_trigger_roi_offset
 from singleSpotPolAnalysis import single_spot_pol_analysis
 from qwpCalibration import qwp_calibration
-from polMeasure import pol_measure, stokes_measure
+from laserMonitor import validate_with_camera
 from linearTarget import linear_optimiser, delay_meter
 from overlapOptimiser_v2 import OverlapConfig
+from referenceSpots import (reference_field, load_cfg as load_ref_cfg, save_cfg as save_ref_cfg,
+                            align_references, calibrate_phase, phase_monitor)
+from ploughBurst import (calibrate_plough, plough_burst, refine_calibration,
+                         calibrate_analyser_from_burst, reanalyse_burst)
 
 import ctypes
 from PLMController import PLMController 
@@ -187,27 +191,23 @@ class InteractiveGUI(QWidget):
         self.settings = QSettings("plm_GUI")
         #****************************************************
 
-        # ---- NI DAQ setup (PCI-6110, AI1 via BNC-2110) ----
-        self.daq_history_seconds = 30      # how much history the plot shows
-        self.daq_poll_ms = 100             # 10 Hz polling
+        # ---- Photodiode laser monitor (Dev1/ai0 via BNC-2110, switch on GS) ----
+        self.daq_history_seconds = 30
+        self.daq_poll_ms = 100
         self.daq_history_len = int(self.daq_history_seconds * 1000 / self.daq_poll_ms)
         self.daq_times = deque(maxlen=self.daq_history_len)
         self.daq_volts = deque(maxlen=self.daq_history_len)
         self.daq_t0 = time.time()
+        self.daq_task = None
         try:
-            self.daq_task = nidaqmx.Task()
-            self.daq_task.ai_channels.add_ai_voltage_chan(
-                "Dev1/ai1",
-                terminal_config=TerminalConfiguration.PSEUDO_DIFF,
-                min_val=-10.0, max_val=10.0,
-            )
-            print("DAQ startup test read:", self.daq_task.read()) 
+            from laserMonitor import LaserMonitor
+            self.laser_monitor = LaserMonitor(channel="Dev1/ai0").start()
             self.daq_timer = QTimer(self)
             self.daq_timer.timeout.connect(self.update_daq_reading)
             self.daq_timer.start(self.daq_poll_ms)
         except Exception as e:
-            print(f"Warning: Could not initialise NI DAQ (Dev1/ai1): {e}")
-            self.daq_task = None
+            print(f"Warning: photodiode monitor not started: {e}")
+            self.laser_monitor = None
 
         self.init_ui()
 
@@ -222,6 +222,8 @@ class InteractiveGUI(QWidget):
         self.serial_port = 'COM4'  
         self.baudrate = 9600
         self.slider_serial_no = "10600312"
+
+        self.ref_cfg = load_ref_cfg()  
 
         # Load saved corrections
         load_last_phase_corrections(
@@ -313,6 +315,7 @@ class InteractiveGUI(QWidget):
         self.big_spot_pol_flag = False
         self.qwp_cal_flag = False
         self.stokes_flag = False
+        self.plough_burst_flag = False
 
         
         """Set up the GUI layout and widgets."""
@@ -565,6 +568,11 @@ class InteractiveGUI(QWidget):
         self.stokes_button = QPushButton('Stokes measurement', self)
         self.stokes_button.clicked.connect(self.stokes_meas)
         self.middle_layout.addWidget(self.stokes_button)
+
+        self.plough_burst_button = QPushButton('Plough burst', self)
+        self.plough_burst_button.setStyleSheet("background-color: #2E86C1; color: white; font-weight: bold;")
+        self.plough_burst_button.clicked.connect(self.plough_burst_ui)
+        self.middle_layout.addWidget(self.plough_burst_button)
         
 
 
@@ -871,6 +879,10 @@ class InteractiveGUI(QWidget):
         self.stokes_flag = True
         self.update_value()
 
+    def plough_burst_ui(self):
+        self.plough_burst_flag = True
+        self.update_value()
+
     def slider_UI(self):
         if self.slider_flag:   # safeguard
             return
@@ -995,6 +1007,11 @@ class InteractiveGUI(QWidget):
         beamBcomplex = beamB_amplitude * np.exp(1j * beamB_phase)
 
         combinedComplex = beamAcomplex + beamBcomplex 
+
+        if getattr(self, "ref_cfg", None) and self.ref_cfg.get("enabled"):
+            combinedComplex = combinedComplex + reference_field(beamAcomplex, beamBcomplex,
+                                                                self.ref_cfg)
+        
         amplitude_modulated_combined_phase = amp_mod_phase(combinedComplex) 
         plm_phase_map = (amplitude_modulated_combined_phase + np.pi) / (2*np.pi)
 
@@ -1052,6 +1069,36 @@ class InteractiveGUI(QWidget):
                                beam_phases=(self.user_values[18], self.user_values[19]))
             except Exception as e:
                 print(f"Stokes measurement failed: {e}")
+                self.switch_to_free_streaming()
+
+        if self.plough_burst_flag:
+            self.plough_burst_flag = False
+            from PyQt5.QtWidgets import QInputDialog
+            choice, ok = QInputDialog.getItem(
+                self, 'Plough burst', 'Run:',
+                ['Run plough burst', 'Calibrate plough (positions, A/B balance, phases)',
+                 'Refine calibration from last burst', 'Calibrate analyser from last burst',
+                 'Re-analyse last burst'], 0, False)
+            try:
+                if ok and choice.startswith('Calibrate plough'):
+                    path = self.multibeam_file_path
+                    if not path:
+                        path, _ = QFileDialog.getOpenFileName(self, 'Plough spreadsheet', '',
+                                                              'Excel files (*.xlsx *.xls)')
+                    if path:
+                        calibrate_plough(self, plm, camera, path)
+                elif ok and choice.startswith('Refine'):
+                    refine_calibration()
+                elif ok and choice.startswith('Calibrate analyser'):
+                    calibrate_analyser_from_burst()
+                elif ok and choice.startswith('Re-analyse'):
+                    reanalyse_burst()
+                elif ok:
+                    plough_burst(self, plm, camera)
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                print(f'Plough burst stopped: {e}')
                 self.switch_to_free_streaming()
 
         if self.grab_50_flag:
@@ -1499,27 +1546,49 @@ class InteractiveGUI(QWidget):
             tilt_mapping(self, plm, camera)
             self.tilt_mapping_flag = False 
 
-        # if self.overlap_optimiser_flag:
-        #     print('Attempting to optimise overlap of Beam B with Beam A')
-        #     newBxTilt , newByTilt , zero_phase = overlap_optimiser(self, plm, camera)
-        #     # Update the GUI text boxes with the new values
-        #     self.inputs[2].setText(f"{newBxTilt:.4f}")
-        #     self.inputs[3].setText(f"{newByTilt:.4f}")
-        #     self.inputs[18].setText(f"{zero_phase:.2f}")
-
         if self.overlap_optimiser_flag:
             from PyQt5.QtWidgets import QInputDialog
             choice, ok = QInputDialog.getItem(
                 self, 'Overlap Optimiser', 'Run:',
-                ['Linear optimiser', 'Delay meter (5 min)'], 0, False)
+                ['Linear optimiser', 'Delay meter (5 min)', 'Photodiode validation',
+                 'Reference spots on/off', 'Align reference spots', 'Phase calibration',
+                 'Phase monitor (10 min)', 'Phase monitor + lock (60 min)'], 0, False)
             try:
-                if ok and choice.startswith('Delay'):
+                if not ok:
+                    pass
+                elif choice == 'Reference spots on/off':
+                    self.ref_cfg['enabled'] = not self.ref_cfg.get('enabled', False)
+                    save_ref_cfg(self.ref_cfg)
+                    print(f"Reference spots {'ON' if self.ref_cfg['enabled'] else 'OFF'}")
+                    QTimer.singleShot(0, self.bitpack_frames)      # rebuild + re-upload slot 0 AFTER this call
+                elif choice == 'Align reference spots':
+                    park_on_channel("D")
+                    self.ref_cfg = align_references(self, plm, camera)
+                    QTimer.singleShot(0, self.bitpack_frames)
+                elif choice == 'Phase calibration':
+                    park_on_channel("D")
+                    self.ref_cfg = calibrate_phase(self, plm, camera)
+                elif choice.startswith('Phase monitor'):
+                    park_on_channel("D")
+                    lock = 'lock' in choice
+                    phase_monitor(self, plm, camera,
+                                  duration_s=3600 if lock else 600,
+                                  interval_s=5.0 if lock else 2.0, lock=lock)
+                    if lock:                                       # slot 0 gets the final A phase
+                        QTimer.singleShot(0, self.bitpack_frames)
+                elif choice.startswith('Photodiode'):
+                    validate_with_camera(
+                        self.camera, n_frames=300, monitor=self.laser_monitor,
+                        save_folder=os.path.join(os.getcwd(), 'Data', time.strftime('%Y_%m_%d'),
+                                                 time.strftime('%H_%M_%S') + ' photodiode validation'))
+                elif choice.startswith('Delay'):
                     delay_meter(self, plm, camera, duration_s=300)
-                elif ok:
+                elif choice == 'Linear optimiser':
                     print('Optimising A+B to a linear state on the A/B bisector')
                     newBxTilt, newByTilt, zero_phase = linear_optimiser(
                         self, plm, camera, target="D",
-                        cfg=OverlapConfig(bandwidth_nm=6.6, wavelength_nm=801.0, max_passes=2))
+                        cfg=OverlapConfig(bandwidth_nm=0.5, wavelength_nm=800.0, max_passes=1,
+                                          params=("dnu_x", "dnu_y"), n_avg=10))
                     self.inputs[2].setText(f"{newBxTilt:.4f}")
                     self.inputs[3].setText(f"{newByTilt:.4f}")
                     self.inputs[18].setText(f"{zero_phase:.2f}")
@@ -2044,7 +2113,7 @@ class InteractiveGUI(QWidget):
                     self.ax2.axis('off')
                     self.ax2.set_title(f"peak {peak} DN", fontsize=11, fontweight='bold',
                     color='red' if peak >= 250 else ('orange' if peak >= 220 else 'white'))
-                     
+
                     height, width = img.shape
                     border = patches.Rectangle((-0.5,-0.5), width+1, height+1, linewidth=4, edgecolor = 'magenta', facecolor = 'none')
                     self.ax2.add_patch(border)
@@ -2065,40 +2134,34 @@ class InteractiveGUI(QWidget):
     #     self.camera.Close()
     #     event.accept()
     def update_daq_reading(self):
-        """Read one sample from Dev1/ai1 and update the live display."""
-        if self.daq_task is None:
+        """Live photodiode trace (mean of the last 100 ms)."""
+        if getattr(self, "laser_monitor", None) is None:
             return
         try:
-            v = self.daq_task.read()
+            v = self.laser_monitor.latest(0.1)
             t = time.time() - self.daq_t0
             self.daq_times.append(t)
             self.daq_volts.append(v)
-            self.daq_label.setText(f"AI1: {v:+.4f} V")
-
-            # Rolling x-window: most recent point at 0, history extending left
+            self.daq_label.setText(f"Photodiode: {v:.4f} V")
             t_rel = [tt - t for tt in self.daq_times]
             self.daq_line.set_data(t_rel, list(self.daq_volts))
-
-            # Autoscale y with a small margin; keep x window fixed
-            if self.daq_volts:
-                vmin, vmax = min(self.daq_volts), max(self.daq_volts)
-                pad = max(0.05, 0.1 * (vmax - vmin))
-                self.daq_ax.set_ylim(vmin - pad, vmax + pad)
-            # self.daq_canvas.draw_idle()
+            vmin, vmax = min(self.daq_volts), max(self.daq_volts)
+            pad = max(0.05, 0.1 * (vmax - vmin))
+            self.daq_ax.set_ylim(vmin - pad, vmax + pad)
             self.daq_canvas.draw()
         except Exception as e:
-            print(f"DAQ read failed: {e}")
+            print(f"Photodiode read failed: {e}")
 
     def closeEvent(self, event):
-        """Gracefully stops the camera and DAQ when the window is closed."""
+        """Gracefully stops the camera and photodiode monitor when the window is closed."""
         self.camera.StopGrabbing()
         self.camera.Close()
-        if getattr(self, "daq_task", None) is not None:
+        if getattr(self, "laser_monitor", None) is not None:
             try:
                 self.daq_timer.stop()
-                self.daq_task.close()
+                self.laser_monitor.stop()
             except Exception as e:
-                print(f"DAQ shutdown warning: {e}")
+                print(f"Photodiode shutdown warning: {e}")
         event.accept()
 
 # Run the application
